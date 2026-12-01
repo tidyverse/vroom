@@ -45,6 +45,32 @@ test_that("col_select works", {
   )
 })
 
+test_that("col_select uses positions for duplicate column names", {
+  file <- I("x,x,y\na,1,3\nb,2,4\n")
+
+  out <- vroom(
+    file,
+    delim = ",",
+    col_select = 2,
+    .name_repair = "minimal",
+    col_types = list()
+  )
+  expect_named(out, "x")
+  expect_identical(out[[1]], c(1, 2))
+  expect_s3_class(spec(out)$cols[[1]], "collector_skip")
+
+  out <- vroom(
+    file,
+    delim = ",",
+    col_select = c(right = 2, left = 1),
+    .name_repair = "minimal",
+    col_types = list()
+  )
+  expect_named(out, c("right", "left"))
+  expect_identical(out$right, c(1, 2))
+  expect_identical(out$left, c("a", "b"))
+})
+
 test_that("col_select with negations works", {
   expect_equal(
     colnames(vroom(

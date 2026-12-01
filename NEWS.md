@@ -1,5 +1,7 @@
 # vroom (development version)
 
+* `col_select` now reads the requested column by position when column names are duplicated (https://github.com/tidyverse/readr/issues/1456).
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.

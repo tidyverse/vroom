@@ -38,7 +38,7 @@ Imports:
     rlang (>= 1.1.0),
     stats,
     tibble (>= 2.0.0),
-    tidyselect,
+    tidyselect (>= 1.2.0),
     tzdb (>= 0.1.1),
     vctrs (>= 0.2.0),
     withr

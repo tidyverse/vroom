@@ -411,21 +411,35 @@ vroom_enquo <- function(x) {
   x
 }
 
+vroom_select_positions <- function(col_names, col_select, strict = TRUE) {
+  if (inherits(col_select, "quosures")) {
+    col_select <- expr(c(!!!col_select))
+  }
+  data <- vctrs::new_data_frame(set_names(as.list(col_names), col_names))
+  tidyselect::eval_select(
+    col_select,
+    data,
+    strict = strict,
+    allow_predicates = FALSE
+  )
+}
+
 vroom_select <- function(x, col_select, id) {
-  # reorder and rename columns
   if (inherits(col_select, "quosures") || !quo_is_null(col_select)) {
-    if (inherits(col_select, "quosures")) {
-      vars <- tidyselect::vars_select(c(names(spec(x)$cols), id), !!!col_select)
-    } else {
-      vars <- tidyselect::vars_select(c(names(spec(x)$cols), id), !!col_select)
+    cols <- spec(x)$cols
+    vars <- vroom_select_positions(c(names(cols), id), col_select)
+
+    # Skipped columns are in the specification, but not in the result.
+    kept <- which(!vapply(cols, inherits, logical(1), "collector_skip"))
+    if (!is.null(id)) {
+      # The id comes last for selection by position and first in the result.
+      id_pos <- length(cols) + 1L
+      kept <- c(id_pos, kept)
+      if (!id_pos %in% vars) {
+        vars <- c(set_names(id_pos, id), vars)
+      }
     }
-    if (!is.null(id) && !id %in% vars) {
-      names(id) <- id
-      vars <- c(id, vars)
-    }
-    # This can't be just names(x) as we need to have skipped
-    # names as well to pass to vars_select()
-    x <- x[vars]
+    x <- x[match(vars, kept)]
     names(x) <- names(vars)
   }
   x
@@ -501,18 +515,8 @@ col_types_standardise <- function(
   }
 
   if (inherits(col_select, "quosures") || !quo_is_null(col_select)) {
-    if (inherits(col_select, "quosures")) {
-      to_keep <- names(spec$cols) %in%
-        tidyselect::vars_select(
-          names(spec$cols),
-          !!!col_select,
-          .strict = FALSE
-        )
-    } else {
-      to_keep <- names(spec$cols) %in%
-        tidyselect::vars_select(names(spec$cols), !!col_select, .strict = FALSE)
-    }
-
+    vars <- vroom_select_positions(names(spec$cols), col_select, strict = FALSE)
+    to_keep <- seq_along(spec$cols) %in% vars
     spec$cols[!to_keep] <- rep(list(col_skip()), sum(!to_keep))
   }
 
