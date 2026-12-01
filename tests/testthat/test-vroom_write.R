@@ -104,6 +104,17 @@ test_that("roundtrip preserves dates and datetimes", {
   expect_equal(output$y, y)
 })
 
+test_that("roundtrip preserves POSIXlt instants when local clock times repeat", {
+  utc <- as.POSIXct(c("2024-11-03 05:30:00", "2024-11-03 06:30:00"), tz = "UTC")
+  input <- tibble::tibble(time = as.POSIXlt(utc, tz = "America/New_York"))
+  path <- withr::local_tempfile()
+
+  vroom_write(input, path)
+  output <- vroom(path, delim = "\t", col_types = "T")
+
+  expect_equal(output$time, utc)
+})
+
 test_that("fails to create file in non-existent directory", {
   expect_snapshot(
     vroom_write(mtcars, file.path(tempdir(), "x", "y"), "\t"),

@@ -1,5 +1,7 @@
 # vroom (development version)
 
+* `vroom_write()` and `vroom_format()` now convert `POSIXlt` columns to UTC before writing them.
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.
