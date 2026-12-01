@@ -271,7 +271,8 @@ output_column.double <- function(x) {
 
 #' @export
 output_column.POSIXt <- function(x) {
-  format(x, "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC", justify = "none")
+  # format.POSIXlt() uses the stored local time even when given a time zone.
+  format(as.POSIXct(x), "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC", justify = "none")
 }
 
 #' @export
