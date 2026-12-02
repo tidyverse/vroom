@@ -86,6 +86,67 @@ test_that("vroom works with windows newlines and a connection size that lies dir
   expect_equal(x[[1]], c("a", "e"))
 })
 
+test_that("comments can cross connection buffer boundaries", {
+  text <- paste0(
+    "a,b\n1,2\n## a long comment inside several buffers\n",
+    '"##",3\n',
+    "4,5## trailing comment\n6,7\n"
+  )
+  for (size in c(9L, 10L, 11L)) {
+    withr::local_envvar(VROOM_CONNECTION_SIZE = size)
+    x <- vroom(
+      rawConnection(charToRaw(text)),
+      delim = ",",
+      comment = "##",
+      col_types = "cc"
+    )
+    expect_equal(x$a, c("1", "##", "4", "6"))
+    expect_equal(x$b, c("2", "3", "5", "7"))
+    expect_equal(nrow(problems(x)), 0L)
+  }
+})
+
+test_that("connection reads recognize a delimiter split between buffers", {
+  withr::local_envvar(VROOM_CONNECTION_SIZE = 10)
+  text <- "a | b\nx | y\nz | w\n"
+  x <- vroom(rawConnection(charToRaw(text)), delim = " | ", col_types = "cc")
+  expect_equal(x$a, c("x", "z"))
+  expect_equal(x$b, c("y", "w"))
+  expect_equal(nrow(problems(x)), 0L)
+})
+
+test_that("a backslash can escape a comment in the next buffer", {
+  withr::local_envvar(VROOM_CONNECTION_SIZE = 17)
+  text <- "a | b\nab | cd\\#x\nz | y\n"
+  x <- vroom(
+    rawConnection(charToRaw(text)),
+    delim = " | ",
+    comment = "#",
+    escape_backslash = TRUE,
+    col_types = "cc"
+  )
+  expect_equal(x$b, c("cd#x", "y"))
+})
+
+test_that("a short record can end at the start of the next buffer", {
+  withr::local_envvar(VROOM_CONNECTION_SIZE = 12)
+  text <- "a,b,c,d\n1,2\n3,4\n5,6\n"
+  expect_warning(
+    x <- vroom(
+      rawConnection(charToRaw(text)),
+      delim = ",",
+      col_types = "iiii",
+      altrep = FALSE
+    ),
+    "parsing issues"
+  )
+  expect_equal(x$a, c(1L, 3L, 5L))
+  expect_equal(x$b, c(2L, 4L, 6L))
+  expect_equal(x$c, rep(NA_integer_, 3))
+  expect_equal(x$d, rep(NA_integer_, 3))
+  expect_equal(problems(x)$row, 2:4)
+})
+
 # https://github.com/tidyverse/vroom/issues/488
 test_that("vroom() doesn't leak a connection when opening fails (bad URL)", {
   skip_if_offline()

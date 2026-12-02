@@ -4,7 +4,9 @@
 
 #include "connection.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <fstream>
 #include <future> // std::async, std::future
 #include <numeric>
@@ -178,6 +180,12 @@ delimited_index_connection::delimited_index_connection(
   // We don't actually want any progress bar, so just pass a dummy one.
 
   std::atomic<bool> write_error(false);
+  // Keep enough bytes after the indexed region to recognize a delimiter or
+  // comment marker that crosses a read boundary.
+  const size_t lookahead =
+      std::max({size_t(1), delim_len_, std::strlen(comment_)}) - 1;
+  bool eof = false;
+  continuation next_chunk = continuation::none;
 
   while (sz > 0) {
     if (parse_fut.valid()) {
@@ -185,8 +193,11 @@ delimited_index_connection::delimited_index_connection(
     }
     n_max = n_max > lines_read ? n_max - lines_read : 0;
 
+    const size_t start = std::min(first_nl + 1, sz);
+    const size_t carry = eof ? 0 : std::min(lookahead, sz - start);
+    const size_t end = sz - carry;
     if (n_max > 0) {
-      parse_fut = std::async([&, i, sz, first_nl, total_read] {
+      parse_fut = std::async([&, i, start, end, total_read] {
         lines_read = index_region(
             buf[i],
             idx_[1],
@@ -196,8 +207,8 @@ delimited_index_connection::delimited_index_connection(
             comment_,
             skip_empty_rows,
             state,
-            first_nl + 1,
-            sz,
+            start,
+            end,
             total_read,
             n_max,
             num_delims,
@@ -205,7 +216,8 @@ delimited_index_connection::delimited_index_connection(
             errors,
             empty_pb,
             1,
-            -1);
+            -1,
+            &next_chunk);
       });
     }
 
@@ -215,25 +227,30 @@ delimited_index_connection::delimited_index_connection(
         break;
       }
     }
-    write_fut = std::async([&, i, sz] {
-      size_t written = std::fwrite(buf[i].data(), sizeof(char), sz, out);
-      if (written != sz) {
+    write_fut = std::async([&, i, end] {
+      size_t written = std::fwrite(buf[i].data(), sizeof(char), end, out);
+      if (written != end) {
         write_error.store(true);
       }
     });
 
     if (progress_) {
-      pb->tick(sz);
+      pb->tick(end);
     }
 
-    total_read += sz;
+    total_read += end;
 
-    i = (i + 1) % 2;
-    sz = R_ReadConnection(con, buf[i].data(), chunk_size - 1);
-    if (sz > 0) {
-      buf[i].resize(sz + 1);
-      buf[i][sz] = '\0';
-    }
+    const auto next = (i + 1) % 2;
+    buf[next].resize(carry + chunk_size);
+    std::copy_n(buf[i].data() + end, carry, buf[next].data());
+    const size_t read =
+        eof ? 0
+            : R_ReadConnection(con, buf[next].data() + carry, chunk_size - 1);
+    eof = read == 0;
+    sz = carry + read;
+    i = next;
+    buf[i].resize(sz + 1);
+    buf[i][sz] = '\0';
 
     first_nl = -1;
 
@@ -249,7 +266,8 @@ delimited_index_connection::delimited_index_connection(
   // If we finish indexing a connection and we're in QUOTED_FIELD, warn about
   // an unclosed quote
   if (state == QUOTED_FIELD) {
-    errors->add_parse_error(total_read, num_delims, "closing quote", "end of file");
+    errors->add_parse_error(
+        total_read, num_delims, "closing quote", "end of file");
     // Finalize the current record so we don't lose all data
     if (columns_ > 0) {
       resolve_columns(total_read, num_delims, columns_, idx_[1], errors);
