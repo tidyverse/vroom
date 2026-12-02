@@ -1,5 +1,10 @@
 # vroom (development version)
 
+* `vroom()` reads comments and multi-byte delimiters correctly when they span
+  a buffer boundary in compressed files and connections. Short rows ending at
+  a buffer boundary also get their missing fields in the right columns
+  (#608, tidyverse/readr#1620, @yucheng-du).
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.

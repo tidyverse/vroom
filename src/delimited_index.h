@@ -296,6 +296,8 @@ public:
     }
   }
 
+  enum class continuation { none, comment, escaped_byte };
+
   /*
    * @param source the source to index
    * @param destination the index to push to
@@ -327,7 +329,8 @@ public:
       std::shared_ptr<vroom_errors> errors,
       P& pb,
       const size_t num_threads,
-      const size_t update_size) {
+      const size_t update_size,
+      continuation* next_chunk = nullptr) {
 
     const char newline = nlt == CR ? '\r' : '\n';
     const bool has_quote = quote != '\0';
@@ -351,6 +354,19 @@ public:
     // The actual parsing is here
     size_t pos = start;
     size_t lines_read = 0;
+    const size_t available = next_chunk ? source.size() - 1 : end;
+
+    if (next_chunk && *next_chunk == continuation::escaped_byte && pos < end) {
+      ++pos;
+      *next_chunk = continuation::none;
+    } else if (next_chunk && *next_chunk == continuation::comment) {
+      pos = skip_rest_of_line(source, pos);
+      if (pos >= end) {
+        return 0;
+      }
+      *next_chunk = continuation::none;
+      ++pos;
+    }
 
     while (pos < end && lines_read < n_max) {
       auto c = buf[pos];
@@ -361,16 +377,20 @@ public:
           destination.push_back(pos + file_offset);
           state = FIELD_START;
         }
+        if (next_chunk && pos == end) {
+          *next_chunk = continuation::escaped_byte;
+        }
         ++pos;
         continue;
       }
 
       else if (
-          state != QUOTED_FIELD && is_comment(buf + pos, buf + end, comment)) {
+          state != QUOTED_FIELD &&
+          is_comment(buf + pos, buf + available, comment)) {
 
         if (state != RECORD_START) {
 
-          if (num_cols > 0 && pos > start) {
+          if (num_cols > 0 && (pos > start || next_chunk)) {
             resolve_columns(
                 pos + file_offset, num_delims, num_cols, destination, errors);
           }
@@ -378,6 +398,9 @@ public:
         }
         num_delims = 0;
         pos = skip_rest_of_line(source, pos);
+        if (next_chunk && pos >= end) {
+          *next_chunk = continuation::comment;
+        }
         ++pos;
         state = newline_state(state);
         continue;
@@ -411,7 +434,7 @@ public:
           ++pos;
           continue;
         }
-        if (num_cols > 0 && pos > start) {
+        if (num_cols > 0 && (pos > start || (next_chunk && state != RECORD_START))) {
           resolve_columns(
               pos + file_offset, num_delims, num_cols, destination, errors);
         }
