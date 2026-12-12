@@ -280,7 +280,8 @@ vroom <- function(
     n_max = n_max,
     altrep = vroom_altrep(altrep),
     num_threads = num_threads,
-    progress = progress
+    progress = progress,
+    line_reader = FALSE
   )
 
   # If no rows, expand columns to be the same length and names as the spec

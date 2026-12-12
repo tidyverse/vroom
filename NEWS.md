@@ -1,5 +1,7 @@
 # vroom (development version)
 
+* `vroom_lines()` now preserves lines containing a bare carriage return in LF-delimited input when `skip` is used (#549).
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.

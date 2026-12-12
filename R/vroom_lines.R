@@ -67,7 +67,8 @@ vroom_lines <- function(
     n_max = n_max,
     altrep = vroom_altrep(altrep),
     num_threads = num_threads,
-    progress = progress
+    progress = progress,
+    line_reader = TRUE
   )
   if (length(out) == 0) {
     return(character())

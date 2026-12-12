@@ -35,7 +35,8 @@ delimited_index_connection::delimited_index_connection(
     const bool skip_empty_rows,
     const std::shared_ptr<vroom_errors> errors,
     const size_t chunk_size,
-    const bool progress) {
+    const bool progress,
+    const bool line_reader) {
 
   has_header_ = has_header;
   quote_ = quote;
@@ -86,8 +87,37 @@ delimited_index_connection::delimited_index_connection(
   bool has_quoted_newlines = quote != '\0';
 
   // Parse header
+  const auto initial_line_ending =
+      line_reader ? find_line_reader_newline(buf[i]) : NA;
+  auto line_ending = initial_line_ending;
   size_t start = find_first_line(
-      buf[i], skip_, comment_, skip_empty_rows, has_quoted_newlines, quote);
+      buf[i],
+      skip_,
+      comment_,
+      skip_empty_rows,
+      has_quoted_newlines,
+      quote,
+      &line_ending);
+
+  // A CRLF in the first buffer may be followed by another LF in the connection.
+  bool prefetched = initial_line_ending != NA && line_ending == NA;
+  size_t prefetched_size = 0;
+  if (prefetched) {
+    auto& next = buf[1];
+    prefetched_size = R_ReadConnection(con, next.data(), chunk_size - 1);
+    if (memchr(next.data(), '\n', prefetched_size)) {
+      line_ending = initial_line_ending;
+      start = find_first_line(
+          buf[i],
+          skip_,
+          comment_,
+          skip_empty_rows,
+          has_quoted_newlines,
+          quote,
+          &line_ending,
+          /* later_lf */ true);
+    }
+  }
 
   if (delim == nullptr) {
     delim_ = std::string(1, guess_delim(buf[i], start, 20, sz, quote));
@@ -100,7 +130,13 @@ delimited_index_connection::delimited_index_connection(
   size_t first_nl;
   newline_type nl;
   std::tie(first_nl, nl) = find_next_newline(
-      buf[i], start, comment, skip_empty_rows, has_quoted_newlines, quote);
+      buf[i],
+      start,
+      comment,
+      skip_empty_rows,
+      has_quoted_newlines,
+      quote,
+      line_ending);
 
   bool single_line = first_nl == buf[i].size() - 1;
 
@@ -110,7 +146,9 @@ delimited_index_connection::delimited_index_connection(
 
     // Try reading again, if size is 0 we are at the end of the file, so should
     // just go on.
-    size_t next_sz = R_ReadConnection(con, buf[i].data(), chunk_size - 1);
+    size_t next_sz = prefetched
+                         ? prefetched_size
+                         : R_ReadConnection(con, buf[i].data(), chunk_size - 1);
     if (!(next_sz == 0)) {
       if (should_close) {
         cpp11::package("base")["close"](in);
@@ -229,7 +267,9 @@ delimited_index_connection::delimited_index_connection(
     total_read += sz;
 
     i = (i + 1) % 2;
-    sz = R_ReadConnection(con, buf[i].data(), chunk_size - 1);
+    sz = prefetched ? prefetched_size
+                    : R_ReadConnection(con, buf[i].data(), chunk_size - 1);
+    prefetched = false;
     if (sz > 0) {
       buf[i].resize(sz + 1);
       buf[i][sz] = '\0';

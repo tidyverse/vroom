@@ -36,7 +36,8 @@ delimited_index::delimited_index(
     std::shared_ptr<vroom_errors> errors,
     size_t num_threads,
     bool progress,
-    const bool use_threads)
+    const bool use_threads,
+    const bool line_reader)
     : filename_(filename),
       has_header_(has_header),
       quote_(quote),
@@ -79,11 +80,22 @@ delimited_index::delimited_index(
 
   bool has_quoted_newlines = quote != '\0';
 
+  auto line_ending = line_reader && mmap_[file_size - 1] == '\n'
+                         ? find_line_reader_newline(mmap_)
+                         : NA;
   size_t start = find_first_line(
-      mmap_, skip_, comment_, skip_empty_rows, has_quoted_newlines, quote);
+      mmap_,
+      skip_,
+      comment_,
+      skip_empty_rows,
+      has_quoted_newlines,
+      quote,
+      &line_ending);
 
-  // If an empty file, or a file with only a newline.
-  if (start >= file_size - 1) {
+  // In LF-style line reads, the final byte can be a retained empty record.
+  if (start >= file_size ||
+      (start == file_size - 1 &&
+       (line_ending == NA || start == skip_bom(mmap_)))) {
     return;
   }
 
@@ -103,7 +115,13 @@ delimited_index::delimited_index(
   size_t first_nl, second_nl;
   newline_type nl;
   std::tie(first_nl, nl) = find_next_newline(
-      mmap_, start, comment_, skip_empty_rows, has_quoted_newlines, quote);
+      mmap_,
+      start,
+      comment_,
+      skip_empty_rows,
+      has_quoted_newlines,
+      quote,
+      line_ending);
 
   std::tie(second_nl, std::ignore) = find_next_newline(
       mmap_,
@@ -111,7 +129,8 @@ delimited_index::delimited_index(
       comment,
       skip_empty_rows,
       has_quoted_newlines,
-      quote);
+      quote,
+      line_ending);
 
   size_t one_row_size = second_nl - first_nl;
   size_t guessed_rows =
@@ -214,7 +233,8 @@ start_indexing:
                 comment,
                 skip_empty_rows,
                 /* has_quote */ false,
-                quote);
+                quote,
+                line_ending);
             ++start;
             std::tie(end, std::ignore) = find_next_newline(
                 mmap_,
@@ -222,7 +242,8 @@ start_indexing:
                 comment,
                 skip_empty_rows,
                 /* has_quote */ false,
-                quote);
+                quote,
+                line_ending);
             ++end;
             size_t num_delims = 0;
             csv_state state = RECORD_START;
