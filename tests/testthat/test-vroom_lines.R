@@ -82,3 +82,71 @@ test_that("vroom_lines works with files with mixed line endings", {
     c("foo", "", "bar", "", "baz")
   )
 })
+
+test_that("skip preserves carriage returns within LF-delimited lines (#549)", {
+  text <- "001\n002\n\r003\n004\n"
+  expected <- c("001", "002", "\r003", "004")
+  inputs <- list(
+    function() I(text),
+    function() rawConnection(charToRaw(text))
+  )
+
+  for (input in inputs) {
+    for (skip in 0:4) {
+      expect_identical(
+        vroom_lines(input(), skip = skip),
+        tail(expected, length(expected) - skip)
+      )
+    }
+
+    chunks <- lapply(0:4, function(skip) {
+      vroom_lines(input(), skip = skip, n_max = 1)
+    })
+    expect_identical(unlist(chunks), expected)
+  }
+})
+
+test_that("skip preserves a final empty LF-delimited line (#549)", {
+  text <- I("001\n002\n\r003\n\n")
+  expect_identical(vroom_lines(text, skip = 3), "")
+  expect_identical(vroom_lines(text, skip = 4), character())
+})
+
+test_that("skip_empty_rows keeps nonempty lines that start with CR (#549)", {
+  expect_identical(
+    vroom_lines(I("001\n\n\r003\n\r\n005\n"), skip = 1, skip_empty_rows = TRUE),
+    c("\r003", "005")
+  )
+})
+
+test_that("skip supports a CR-delimited body after an LF-style preamble", {
+  expect_identical(
+    vroom_lines(I("preamble\nfirst\rsecond\r\n"), skip = 1),
+    c("first", "second")
+  )
+  expect_identical(
+    vroom_lines(I("preamble\r\nfirst\rsecond\r\n"), skip = 1),
+    c("first", "second")
+  )
+  expect_identical(
+    vroom_lines(
+      rawConnection(charToRaw("preamble\nfirst\rsecond\r")),
+      skip = 1
+    ),
+    c("first", "second")
+  )
+})
+
+test_that("line ending detection can use LF in the next connection buffer", {
+  withr::local_envvar(c(VROOM_CONNECTION_SIZE = "11"))
+  continued <- rawConnection(charToRaw("one\n\rtwo\r\nthree\n"))
+  expect_identical(vroom_lines(continued, skip = 1), c("\rtwo", "three"))
+
+  complete <- rawConnection(charToRaw("one\na\rbc\r\n"))
+  expect_identical(vroom_lines(complete, skip = 1), c("a", "bc"))
+})
+
+test_that("a CR body does not change confirmed skip offsets", {
+  text <- I("metadata\nfoo\rbar\nalpha\rbeta\r\n")
+  expect_identical(vroom_lines(text, skip = 2), c("alpha", "beta"))
+})

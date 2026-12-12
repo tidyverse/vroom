@@ -292,6 +292,33 @@ EF BB BF:    UTF-8
   return 0;
 }
 
+template <typename T>
+newline_type find_line_reader_newline(const T& source) {
+  auto nl =
+      find_next_newline(source, skip_bom(source), "", false, false, '\0').second;
+  return nl == CR ? NA : nl;
+}
+
+template <typename T>
+std::pair<size_t, newline_type>
+find_next_line_reader_newline(const T& source, size_t start, bool later_lf) {
+  auto boundary = find_next_newline(source, start, "", false, false, '\0');
+  if (boundary.second != CR) {
+    return boundary;
+  }
+
+  const char* const end = source.data() + source.size();
+  const char* const after_cr = source.data() + boundary.first + 1;
+  const auto lf =
+      static_cast<const char*>(memchr(after_cr, '\n', end - after_cr));
+  // A CRLF alone could be the last terminator of a CR-delimited body.
+  if (lf && (lf[-1] != '\r' || later_lf ||
+             memchr(lf + 1, '\n', end - (lf + 1)))) {
+    return {static_cast<size_t>(lf - source.data()), LF};
+  }
+  return boundary;
+}
+
 // This skips leading blank lines and comments (if needed)
 template <typename T>
 size_t find_first_line(
@@ -300,33 +327,72 @@ size_t find_first_line(
     const char* comment,
     const bool skip_empty_rows,
     const bool embedded_nl,
-    const char quote) {
+    const char quote,
+    newline_type* line_ending = nullptr,
+    bool later_lf = false,
+    size_t start = 0) {
 
-  auto begin = skip_bom(source);
+  const auto first = start == 0 ? skip_bom(source) : start;
+  auto begin = first;
+  const bool lf_delimited = line_ending && *line_ending != NA;
+  auto limit = source.size() - 1;
+  if (lf_delimited && source[limit] == '\n') {
+    ++limit;
+  }
   /* Skip skip parameters, comments and blank lines */
 
-  bool should_skip, is_comment;
-  std::tie(should_skip, is_comment) = is_blank_or_comment_line(
-      source.data() + begin,
-      source.data() + source.size(),
-      comment,
-      skip_empty_rows);
-  while (begin < source.size() - 1 && (should_skip || skip > 0)) {
-    std::tie(begin, std::ignore) = find_next_newline(
-        source,
-        begin,
-        "",
-        /* skip_empty_rows */ false,
-        embedded_nl,
-        is_comment ? '\0' : quote); /* don't deal with quotes in comment lines*/
-    ++begin;
-    skip = skip > 0 ? skip - 1 : skip;
+  auto line_status = [&](size_t offset) -> std::pair<bool, bool> {
+    auto start = source.data() + offset;
+    auto end = source.data() + source.size();
+    if (lf_delimited) {
+      return {start < end && is_empty_line(start, end, skip_empty_rows), false};
+    }
+    return is_blank_or_comment_line(start, end, comment, skip_empty_rows);
+  };
 
-    std::tie(should_skip, is_comment) = is_blank_or_comment_line(
-        source.data() + begin,
-        source.data() + source.size(),
+  bool should_skip, is_comment;
+  std::tie(should_skip, is_comment) = line_status(begin);
+  auto remaining = skip;
+  newline_type boundary = NA;
+  while (begin < limit && (should_skip || remaining > 0)) {
+    if (lf_delimited) {
+      auto next = find_next_line_reader_newline(source, begin, later_lf);
+      boundary = next.second;
+      if (boundary == CR) {
+        break;
+      }
+      begin = next.first;
+    } else {
+      std::tie(begin, std::ignore) = find_next_newline(
+          source,
+          begin,
+          "",
+          /* skip_empty_rows */ false,
+          embedded_nl,
+          is_comment ? '\0' : quote); /* don't deal with quotes in comment lines*/
+    }
+    ++begin;
+    remaining = remaining > 0 ? remaining - 1 : remaining;
+
+    std::tie(should_skip, is_comment) = line_status(begin);
+  }
+
+  if (lf_delimited &&
+      (boundary == CR ||
+       (begin != first && begin < limit &&
+        find_next_line_reader_newline(source, begin, later_lf).second == CR))) {
+    // The remaining lines can have different endings from the skipped lines.
+    *line_ending = NA;
+    return find_first_line(
+        source,
+        remaining,
         comment,
-        skip_empty_rows);
+        skip_empty_rows,
+        embedded_nl,
+        quote,
+        nullptr,
+        false,
+        begin);
   }
 
   return begin;

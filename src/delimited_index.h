@@ -48,7 +48,8 @@ public:
       std::shared_ptr<vroom_errors> errors,
       const size_t num_threads,
       const bool progress,
-      const bool use_threads = true);
+      const bool use_threads = true,
+      const bool line_reader = false);
 
   class column_iterator : public base_iterator {
     std::shared_ptr<const delimited_index> idx_;

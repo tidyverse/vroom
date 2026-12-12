@@ -20,7 +20,8 @@ public:
       const bool skip_empty_rows,
       const std::shared_ptr<vroom_errors> errors,
       const size_t chunk_size,
-      const bool progress);
+      const bool progress,
+      const bool line_reader);
 
   ~delimited_index_connection() { remove(filename_.c_str()); }
 };

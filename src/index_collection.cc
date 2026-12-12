@@ -130,7 +130,8 @@ std::shared_ptr<vroom::index> make_delimited_index(
     const bool skip_empty_rows,
     const std::shared_ptr<vroom_errors>& errors,
     const size_t num_threads,
-    const bool progress) {
+    const bool progress,
+    const bool line_reader) {
 
   auto connection_or_filepath = cpp11::package("vroom")["connection_or_filepath"];
 
@@ -153,7 +154,8 @@ std::shared_ptr<vroom::index> make_delimited_index(
         skip_empty_rows,
         errors,
         get_env("VROOM_CONNECTION_SIZE", 1 << 17),
-        progress);
+        progress,
+        line_reader);
   }
 
   auto filename = cpp11::as_cpp<std::string>(x);
@@ -171,7 +173,9 @@ std::shared_ptr<vroom::index> make_delimited_index(
       skip_empty_rows,
       errors,
       num_threads,
-      progress);
+      progress,
+      /* use_threads */ true,
+      line_reader);
 }
 
 void check_column_consistency(
@@ -232,7 +236,8 @@ index_collection::index_collection(
     const bool skip_empty_rows,
     const std::shared_ptr<vroom_errors>& errors,
     const size_t num_threads,
-    const bool progress)
+    const bool progress,
+    const bool line_reader)
     : rows_(0), columns_(0) {
 
   std::shared_ptr<vroom::index> first = make_delimited_index(
@@ -249,7 +254,8 @@ index_collection::index_collection(
       skip_empty_rows,
       errors,
       num_threads,
-      progress);
+      progress,
+      line_reader);
 
   indexes_.push_back(first);
   columns_ = first->num_columns();
@@ -271,7 +277,8 @@ index_collection::index_collection(
         skip_empty_rows,
         errors,
         num_threads,
-        progress);
+        progress,
+        line_reader);
 
     check_column_consistency(first, idx, has_header, i);
 
