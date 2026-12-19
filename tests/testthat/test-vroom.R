@@ -1360,25 +1360,24 @@ test_that("vroom can read a datetime column with no data and skip 1", {
   )
 })
 
+test_that("subsetting drops the original column spec and parsing problems (#569)", {
+  expect_warning(
+    x <- vroom(I("id,value\n1,2\n2,oops"), col_types = "ii", altrep = FALSE),
+    class = "vroom_parse_issue"
+  )
+
+  out <- x[1, "id"]
+  expect_false(inherits(out, "spec_tbl_df"))
+  expect_null(attr(out, "spec"))
+  expect_null(attr(out, "problems"))
+  expect_identical(out, tibble::tibble(id = 1L))
+  expect_identical(x[, "id", drop = TRUE], 1:2)
+  expect_equal(problems(x)$actual, "oops")
+})
+
 # https://github.com/tidyverse/vroom/issues/554
 # https://github.com/tidyverse/vroom/issues/534
-test_that("vroom(col_select =) output has 'spec_tbl_df' class, spec, and problems when readr is attached", {
-  # Register readr's [.spec_tbl_df method which drops attributes and the "spec_tbl_df" class
-  readr_single_bracket <- function(x, ...) {
-    attr(x, "spec") <- NULL
-    attr(x, "problems") <- NULL
-    class(x) <- setdiff(class(x), "spec_tbl_df")
-    NextMethod(`[`)
-  }
-  registerS3method("[", "spec_tbl_df", readr_single_bracket)
-
-  # Unfortunately you can't just de-register the method and
-  # local_mocked_s3_method() only works if method exists to begin with.
-  # We'll do next best thing which is to put a pass-through method back.
-  withr::defer({
-    registerS3method("[", "spec_tbl_df", function(x, ...) NextMethod(`[`))
-  })
-
+test_that("vroom() preserves import metadata with col_select", {
   expect_warning(
     dat <- vroom(
       I("a,b\n1,2\nz,3\n4,5"),

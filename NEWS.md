@@ -1,5 +1,7 @@
 # vroom (development version)
 
+* Subsetting a vroom tibble with `[` now drops the original column specification and parsing problems, matching readr (@Boulea7, #569).
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.

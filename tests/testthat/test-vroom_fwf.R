@@ -524,23 +524,7 @@ test_that("vroom_fwf correctly reads DOS files with no trailing newline (https:/
 
 # https://github.com/tidyverse/vroom/issues/554
 # https://github.com/tidyverse/vroom/issues/534
-test_that("vroom_fwf(col_select =) output has 'spec_tbl_df' class, spec, and problems when readr is attached", {
-  # Register readr's [.spec_tbl_df method which drops attributes and the "spec_tbl_df" class
-  readr_single_bracket <- function(x, ...) {
-    attr(x, "spec") <- NULL
-    attr(x, "problems") <- NULL
-    class(x) <- setdiff(class(x), "spec_tbl_df")
-    NextMethod(`[`)
-  }
-  registerS3method("[", "spec_tbl_df", readr_single_bracket)
-
-  # Unfortunately you can't just de-register the method and
-  # local_mocked_s3_method() only works if method exists to begin with.
-  # We'll do next best thing which is to put a pass-through method back.
-  withr::defer({
-    registerS3method("[", "spec_tbl_df", function(x, ...) NextMethod(`[`))
-  })
-
+test_that("vroom_fwf() preserves import metadata with col_select", {
   expect_warning(
     dat <- vroom_fwf(
       I("a  b  \n1  2  \nz  3  \n4  5  "),
