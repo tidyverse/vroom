@@ -76,6 +76,16 @@ compare_proxy.spec_tbl_df <- function(x, path) {
 # Conditionally exported in zzz.R
 #' @noRd
 # @export
+`[.spec_tbl_df` <- function(x, ...) {
+  attr(x, "spec") <- NULL
+  attr(x, "problems") <- NULL
+  class(x) <- setdiff(class(x), "spec_tbl_df")
+  NextMethod(`[`)
+}
+
+# Conditionally exported in zzz.R
+#' @noRd
+# @export
 as_tibble.spec_tbl_df <- function(x, ...) {
   attr(x, "spec") <- NULL
   attr(x, "problems") <- NULL
