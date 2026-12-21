@@ -75,3 +75,30 @@ test_that("Test that values with only a Inf prefix are _not_ parsed as doubles",
     equals = tibble::tibble(x = c("Infa", "-Infb", "+Infc"))
   )
 })
+
+test_that("Small doubles use the full negative exponent", {
+  text <- c(
+    "1e-307",
+    "1e-308",
+    "-1.234e-305",
+    "1.2345678901234567e-300",
+    "1e-320"
+  )
+  expected <- as.numeric(text)
+
+  for (altrep in c(FALSE, TRUE)) {
+    res <- vroom(
+      I(paste(c("x", text, "1e-400"), collapse = "\n")),
+      delim = ",",
+      col_types = "d",
+      altrep = altrep
+    )
+
+    # Comparing the ratios checks relative error for values near zero.
+    expect_equal(
+      res$x[seq_along(expected)] / expected,
+      rep(1, length(expected))
+    )
+    expect_identical(res$x[[length(res$x)]], 0)
+  }
+})

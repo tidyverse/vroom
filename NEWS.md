@@ -1,5 +1,7 @@
 # vroom (development version)
 
+* `vroom()` now preserves the magnitude of very small doubles written in scientific notation (#656).
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.
