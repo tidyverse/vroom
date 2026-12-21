@@ -39,11 +39,8 @@ double bsd_strtod(const char* begin, const char* end, const char decimalMark) {
   /* Temporarily holds location of exponent in str. */
   const char* pExp;
 
-  /* Largest possible base 10 exponent.
-   * Any exponent larger than this will already
-   * produce underflow or overflow, so there's
-   * no need to worry about additional digits. */
-  static int maxExponent = 307;
+  /* Bound the power of ten computed below to a finite double. */
+  static const int maxExponent = 307;
 
   /* Table giving binary powers of 10.
    * Entry is 10^2^i.  Used to convert decimal
@@ -185,6 +182,11 @@ double bsd_strtod(const char* begin, const char* end, const char decimalMark) {
     exp = -exp;
   } else
     expSign = 0;
+  if (expSign && exp > maxExponent) {
+    /* Divide in two steps to avoid overflowing the divisor. */
+    fraction /= 1e307;
+    exp -= maxExponent;
+  }
   if (exp > maxExponent)
     exp = maxExponent;
   dblExp = 1.0;
