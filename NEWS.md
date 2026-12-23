@@ -1,5 +1,7 @@
 # vroom (development version)
 
+* `vroom()`'s double parser (`col_double()`) now accurately parses very small doubles (such as `1e-320`), large doubles up to `.Machine$double.xmax`, overflowing exponents (returning `Inf`/`-Inf` instead of clamping, wrapping, or crashing R), and doubles with many leading zeros, and rejects bare signs and incomplete exponents such as `"1e+"` (#656).
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.
