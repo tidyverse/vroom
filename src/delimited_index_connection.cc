@@ -248,13 +248,22 @@ delimited_index_connection::delimited_index_connection(
 
   // If we finish indexing a connection and we're in QUOTED_FIELD, warn about
   // an unclosed quote
+  bool first_row_ends_at_eof = false;
   if (state == QUOTED_FIELD) {
     errors->add_parse_error(total_read, num_delims, "closing quote", "end of file");
-    // Finalize the current record so we don't lose all data
-    if (columns_ > 0) {
-      resolve_columns(total_read, num_delims, columns_, idx_[1], errors);
+    if (idx_[1].empty()) {
+      // The unclosed quote is in the first row, so that row runs to the end
+      // of the input and was never finished. Finish it in idx_[0].
+      idx_[0].push_back(total_read);
+      columns_ = idx_[0].size() - 1;
+      first_row_ends_at_eof = true;
+    } else {
+      // Finalize the current record so we don't lose all data
+      if (columns_ > 0) {
+        resolve_columns(total_read, num_delims, columns_, idx_[1], errors);
+      }
+      idx_[1].push_back(total_read);
     }
-    idx_[1].push_back(total_read);
   }
 
   if (should_close) {
@@ -308,7 +317,8 @@ delimited_index_connection::delimited_index_connection(
 
   size_t file_size = mmap_.size();
 
-  if (!has_expected_line_ending(nl, mmap_[file_size - 1])) {
+  if (!first_row_ends_at_eof &&
+      !has_expected_line_ending(nl, mmap_[file_size - 1])) {
     if (columns_ == 0 || single_line) {
       idx_[0].push_back(file_size);
       ++columns_;

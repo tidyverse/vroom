@@ -1274,6 +1274,56 @@ test_that("unclosed quote is not a silent failure (multi-threaded attempt)", {
   expect_equal(dim(res), c(101, 3))
 })
 
+# https://github.com/tidyverse/vroom/issues/636
+test_that("unclosed quote in the first row does not crash (file)", {
+  expect_warning(
+    res <- vroom(
+      I('field1,"unmatched,field3\n'),
+      delim = ",",
+      col_names = FALSE,
+      show_col_types = FALSE,
+      altrep = FALSE
+    ),
+    class = "vroom_parse_issue"
+  )
+  expect_equal(dim(res), c(1, 2))
+  expect_equal(res$X1, "field1")
+  expect_match(res$X2, "^unmatched,field3")
+})
+
+# https://github.com/tidyverse/vroom/issues/636
+test_that("unclosed quote in the first row does not crash (connection)", {
+  f <- withr::local_tempfile(lines = 'field1,"unmatched,field3')
+
+  expect_warning(
+    res <- vroom(
+      file(f),
+      delim = ",",
+      col_names = FALSE,
+      show_col_types = FALSE,
+      altrep = FALSE
+    ),
+    class = "vroom_parse_issue"
+  )
+  expect_equal(dim(res), c(1, 2))
+  expect_equal(res$X1, "field1")
+  expect_match(res$X2, "^unmatched,field3")
+})
+
+# https://github.com/tidyverse/vroom/issues/636
+test_that("unclosed quote in the header row does not crash", {
+  expect_warning(
+    res <- vroom(
+      I('a,"b,c\n'),
+      delim = ",",
+      show_col_types = FALSE,
+      altrep = FALSE
+    ),
+    class = "vroom_parse_issue"
+  )
+  expect_equal(dim(res), c(0, 2))
+})
+
 test_that("vroom works with comments at end of lines (https://github.com/tidyverse/readr/issues/1309)", {
   test_vroom(
     I("foo,bar#\n1,#\n2#\n#\n3\n"),
