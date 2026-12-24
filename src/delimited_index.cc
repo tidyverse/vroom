@@ -268,11 +268,18 @@ start_indexing:
     if (num_threads == 1 && state == QUOTED_FIELD) {
       errors->add_parse_error(
           file_size, num_delims, "closing quote", "end of file");
-      // Finalize the current record so we don't lose all data
-      if (columns_ > 0) {
-        resolve_columns(file_size, num_delims, columns_, idx_[1], errors);
+      if (idx_[1].empty()) {
+        // The unclosed quote is in the first row, so that row runs to the end
+        // of the file and was never finished. Finish it in idx_[0].
+        idx_[0].push_back(file_size);
+        columns_ = idx_[0].size() - 1;
+      } else {
+        // Finalize the current record so we don't lose all data
+        if (columns_ > 0) {
+          resolve_columns(file_size, num_delims, columns_, idx_[1], errors);
+        }
+        idx_[1].push_back(file_size);
       }
-      idx_[1].push_back(file_size);
     }
 
   } catch (newline_error& e) {

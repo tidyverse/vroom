@@ -1,5 +1,7 @@
 # vroom (development version)
 
+* `vroom()` no longer segfaults when an unclosed quote starts in the first row of the input, e.g. `field1,"unmatched,field3` (#636).
+
 # vroom 1.7.1
 
 * Internal changes requested by CRAN for forward compatibility with clang 22.
